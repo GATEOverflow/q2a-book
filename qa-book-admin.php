@@ -219,6 +219,20 @@ class qa_book_admin {
 			}
 			$ok = 'Book file removed';
 		}
+		else if (qa_clicked('book_viewer_refresh_toc')) {
+			// Force regeneration of the cached TOC for a specific HTML book file
+			$refreshFile = qa_post_text('book_viewer_refresh_which');
+			if (strlen($refreshFile)) {
+				$bookLoc = qa_book_get('book_plugin_loc');
+				$siteSlug = strtolower(str_replace(' ', '_', qa_opt('site_title')));
+				$bookDir = ($bookLoc ? $bookLoc : dirname(__FILE__) . '/book') . '/' . $siteSlug . '/';
+				$cachePath = $bookDir . $refreshFile . '.toc.json';
+				if (file_exists($cachePath)) {
+					@unlink($cachePath);
+				}
+				$ok = 'TOC cache refreshed for "' . qa_html($refreshFile) . '"';
+			}
+		}
 		else if (qa_clicked('book_pdf_url_save')) {
 			// Save PDF download URL for a specific book slug
 			$slug = trim(qa_post_text('book_pdf_slug'));
@@ -351,10 +365,14 @@ class qa_book_admin {
 					. '<td style="padding:4px 8px;font-family:monospace;font-size:13px">' . $abSafe . '</td>'
 					. '<td style="padding:4px"><button type="submit" name="book_viewer_remove_file" value="1" '
 					. 'onclick="document.getElementById(\'book_viewer_remove_which\').value=\'' . addslashes($ab) . '\'" '
-					. 'style="color:#d73a49;cursor:pointer;border:1px solid currentColor;background:transparent;padding:2px 8px">Remove</button></td></tr>';
+					. 'style="color:#d73a49;cursor:pointer;border:1px solid currentColor;background:transparent;padding:2px 8px">Remove</button></td>'
+					. '<td style="padding:4px"><button type="submit" name="book_viewer_refresh_toc" value="1" '
+					. 'onclick="document.getElementById(\'book_viewer_refresh_which\').value=\'' . addslashes($ab) . '\'" '
+					. 'style="color:#1f6feb;cursor:pointer;border:1px solid currentColor;background:transparent;padding:2px 8px">Refresh TOC</button></td></tr>';
 			}
 			$allowedHtml .= '</table>';
 			$allowedHtml .= '<input type="hidden" name="book_viewer_remove_which" id="book_viewer_remove_which" value="">';
+			$allowedHtml .= '<input type="hidden" name="book_viewer_refresh_which" id="book_viewer_refresh_which" value="">';
 		} else {
 			$allowedHtml .= '<p><i>No books added yet.</i></p>';
 		}

@@ -8,13 +8,73 @@ var BookViewer = (function () {
 
 	var lastLoadedItem = null;
 	var showNotesMode = false;
+	var scrollAnchor = null;
+	var scrollSaveTimer = null;
+	var scrollGuard = false;
 
+	// Remember which question is at the top of the view, and its offset from the top edge
+	function captureAnchor() {
+		var c = document.getElementById('bv-content');
+		if (!c) return;
+		var cTop = c.getBoundingClientRect().top;
+		var qs = document.querySelectorAll('#bv-content-area .question');
+		var anchor = { index: -1, offset: 0, scrollTop: c.scrollTop };
+		for (var i = 0; i < qs.length; i++) {
+			var r = qs[i].getBoundingClientRect();
+			if (r.height === 0) continue;            // hidden by a filter
+			if (r.bottom > cTop + 1) {               // first question still visible
+				anchor.index = i;
+				anchor.offset = r.top - cTop;
+				break;
+			}
+		}
+		scrollAnchor = anchor;
+	}
+
+	function applyAnchor() {
+		var c = document.getElementById('bv-content');
+		if (!c || !scrollAnchor) return;
+		if (scrollAnchor.index < 0) {                // no questions (fallback to pixels)
+			c.scrollTop = scrollAnchor.scrollTop;
+			return;
+		}
+		var qs = document.querySelectorAll('#bv-content-area .question');
+		var el = qs[scrollAnchor.index];
+		if (!el) return;
+		var cTop = c.getBoundingClientRect().top;
+		var elTop = el.getBoundingClientRect().top;
+		c.scrollTop += (elTop - cTop) - scrollAnchor.offset;
+	}
+
+	function initScrollTracking() {
+		var c = document.getElementById('bv-content');
+		if (!c) return;
+		c.addEventListener('scroll', function () {
+			if (scrollGuard) return;
+			clearTimeout(scrollSaveTimer);
+			scrollSaveTimer = setTimeout(function () {
+				if (!scrollGuard) captureAnchor();
+			}, 150);
+		});
+	}
+
+	function restoreScroll() {
+		if (!scrollAnchor) return;
+		scrollGuard = true;
+		clearTimeout(scrollSaveTimer);
+		// Layout settles over a few frames, so re-apply a few times
+		[0, 50, 150, 300].forEach(function (delay) {
+			setTimeout(applyAnchor, delay);
+		});
+		setTimeout(function () { scrollGuard = false; }, 350);
+	}
 	function init() {
 		config = window.BookViewerConfig || {};
 		tocData = config.toc || [];
+		initScrollTracking();
 
 		// Hide the site sidebar on every page load
-		try { localStorage.setItem('stw-sidebar-hidden', 'true'); } catch (e) {}
+		//try { localStorage.setItem('stw-sidebar-hidden', 'true'); } catch (e) {}
 
 		if (tocData.length > 0) {
 			renderToc(tocData);
@@ -362,6 +422,8 @@ var BookViewer = (function () {
 
 		// Scroll content to top
 		document.getElementById('bv-content').scrollTop = 0;
+		scrollAnchor = null;
+		captureAnchor();
 	}
 
 	function setActive(id) {
@@ -491,6 +553,7 @@ var BookViewer = (function () {
 	}
 
 	function toggleFullscreen() {
+		captureAnchor();
 		var app = document.getElementById('book-viewer-app');
 		var isFullscreen = app.classList.contains('bv-fullscreen');
 
@@ -516,18 +579,16 @@ var BookViewer = (function () {
 	}
 
 	// Sync class when browser exits fullscreen (e.g. user presses Escape natively)
-	document.addEventListener('fullscreenchange', function () {
-		if (!document.fullscreenElement) {
+	function onFullscreenChange() {
+		var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+		if (!fsEl) {
 			var app = document.getElementById('book-viewer-app');
 			if (app) app.classList.remove('bv-fullscreen');
 		}
-	});
-	document.addEventListener('webkitfullscreenchange', function () {
-		if (!document.webkitFullscreenElement) {
-			var app = document.getElementById('book-viewer-app');
-			if (app) app.classList.remove('bv-fullscreen');
-		}
-	});
+		restoreScroll();
+	}
+	document.addEventListener('fullscreenchange', onFullscreenChange);
+	document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
 	// --- Save Point ---
 

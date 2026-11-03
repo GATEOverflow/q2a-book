@@ -76,6 +76,7 @@ class qa_book_page
 		// PDF download link (per book slug) and user context for request modal
 		$pdfUrl      = ($selectedBook ? (qa_book_get('book_pdf_url__' . $selectedBook) ?: '') : '');
 		$bookTitle   = ($selectedBook && isset($books[$selectedBook])) ? $books[$selectedBook] : $selectedBook;
+		$bookVersion = $selectedBook && isset($bookPaths[$selectedBook]) && file_exists($bookPaths[$selectedBook]) ? filemtime($bookPaths[$selectedBook]) : 0;
 		$userId      = qa_get_logged_in_userid();
 		$userHandle  = qa_get_logged_in_handle() ?: '';
 		$userEmail   = qa_get_logged_in_email()  ?: '';
@@ -87,7 +88,7 @@ class qa_book_page
 			$sel = ($slug === $selectedBook) ? ' selected' : '';
 			$bookOptions .= '<option value="' . qa_html($slug) . '"' . $sel . '>' . qa_html($title) . '</option>';
 		}
-		$version = 20;
+		$version = 23;
 
 		$rootUrl = qa_path_html('book');
 		$ajaxUrl = qa_path_html('book-ajax');
@@ -113,6 +114,7 @@ class qa_book_page
 		$userHandleJson = json_encode($userHandle);
 		$userEmailJson  = json_encode($userEmail);
 		$csrfJson       = json_encode($csrfToken);
+		$bookVersionJson = json_encode($bookVersion);
 
 		$qa_content['custom'] = <<<HTML
 <link rel="stylesheet" href="{$cssUrl}">
@@ -188,7 +190,8 @@ class qa_book_page
 		userId: {$userIdJson},
 		userHandle: {$userHandleJson},
 		userEmail: {$userEmailJson},
-		csrfToken: {$csrfJson}
+		csrfToken: {$csrfJson},
+		bookVersion: {$bookVersionJson}
 	};
 </script>
 <script src="{$jsUrl}"></script>
