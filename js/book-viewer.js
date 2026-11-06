@@ -1917,7 +1917,7 @@ var BookViewer = (function () {
 	}
 
 	function openRequestModal(type) {
-		if (!config.selectedBook) {
+		if (!config.selectedBook && !Object.keys(config.books || {}).length) {
 			showToast('Please select a book first.');
 			return;
 		}
@@ -1928,10 +1928,29 @@ var BookViewer = (function () {
 		var desc     = document.getElementById('bv-modal-desc');
 		var result   = document.getElementById('bv-modal-result');
 		var emailRow = document.getElementById('bv-modal-email-row');
+		var booksRow = document.getElementById('bv-modal-books-row');
+		var booksList = document.getElementById('bv-modal-books');
 
 		title.textContent = type === 'pdf' ? 'Request PDF' : 'Request Hardcopy';
-		desc.textContent  = 'Book: ' + (config.bookTitle || config.selectedBook);
+		desc.textContent  = 'Choose one or more books to include in your request.';
 		if (result) result.textContent = '';
+		if (booksList) {
+			booksList.textContent = '';
+			var availableBooks = config.books || {};
+			Object.keys(availableBooks).forEach(function (slug) {
+				var label = document.createElement('label');
+				label.className = 'bv-modal-book-option';
+				var checkbox = document.createElement('input');
+				checkbox.type = 'checkbox';
+				checkbox.name = 'bv-request-book';
+				checkbox.value = slug;
+				checkbox.checked = slug === config.selectedBook;
+				label.appendChild(checkbox);
+				label.appendChild(document.createTextNode(' ' + availableBooks[slug]));
+				booksList.appendChild(label);
+			});
+		}
+		if (booksRow) booksRow.style.display = '';
 
 		// Show email row only for anonymous users; pre-fill if we have their email
 		if (!config.userId) {
@@ -1943,6 +1962,8 @@ var BookViewer = (function () {
 		}
 
 		if (modal) modal.style.display = 'flex';
+		showRequestTab('new');
+		loadSubmittedRequests();
 	}
 
 	function closeModal() {
@@ -1951,14 +1972,149 @@ var BookViewer = (function () {
 		_pendingRequestType = null;
 	}
 
+	function selectRequestBooks(selectAll) {
+		var boxes = document.querySelectorAll('#bv-modal-books input[type="checkbox"]');
+		for (var i = 0; i < boxes.length; i++) boxes[i].checked = !!selectAll;
+	}
+
+	function showRequestTab(tab) {
+		var isSubmitted = tab === 'submitted';
+		var newPanel = document.getElementById('bv-request-new-panel');
+		var submittedPanel = document.getElementById('bv-request-submitted-panel');
+		var newTab = document.getElementById('bv-request-tab-new');
+		var submittedTab = document.getElementById('bv-request-tab-submitted');
+		if (newPanel) newPanel.style.display = isSubmitted ? 'none' : '';
+		if (submittedPanel) submittedPanel.style.display = isSubmitted ? '' : 'none';
+		if (newTab) {
+			newTab.classList.toggle('bv-request-tab-active', !isSubmitted);
+			newTab.setAttribute('aria-selected', isSubmitted ? 'false' : 'true');
+		}
+		if (submittedTab) {
+			submittedTab.classList.toggle('bv-request-tab-active', isSubmitted);
+			submittedTab.setAttribute('aria-selected', isSubmitted ? 'true' : 'false');
+		}
+		if (isSubmitted) loadSubmittedRequests();
+	}
+
+	function getRequestEmail() {
+		if (config.userId) return config.userEmail || '';
+		var emailInput = document.getElementById('bv-modal-email');
+		return emailInput ? emailInput.value.trim() : '';
+	}
+
+	function sendRequestOperation(operation, book, callback) {
+		var email = getRequestEmail();
+		if (!config.userId && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+			callback({ error: 'Enter a valid email address to view or manage your requests.' });
+			return;
+		}
+		var params = 'operation=' + encodeURIComponent(operation)
+			+ '&type=' + encodeURIComponent(_pendingRequestType || '')
+			+ '&email=' + encodeURIComponent(email)
+			+ '&csrf=' + encodeURIComponent(config.csrfToken || '');
+		if (book) params += '&book=' + encodeURIComponent(book);
+		var xhr = new XMLHttpRequest();
+		xhr.open('POST', config.ajaxUrl + '?action=book_request', true);
+		xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+		xhr.onreadystatechange = function () {
+			if (xhr.readyState !== 4) return;
+			try {
+				callback(JSON.parse(xhr.responseText));
+			} catch (e) {
+				callback({ error: 'Unable to load requests. Please try again.' });
+			}
+		};
+		xhr.send(params);
+	}
+
+	function loadSubmittedRequests() {
+		var list = document.getElementById('bv-submitted-request-list');
+		if (!list || !_pendingRequestType) return;
+		list.textContent = 'Loading your requests…';
+		sendRequestOperation('list', null, function (data) {
+			list.textContent = '';
+			if (!data.ok) {
+				list.textContent = data.error || 'Unable to load requests.';
+				return;
+			}
+			var requested = data.books || [];
+			var count = document.getElementById('bv-request-count');
+			if (count) count.textContent = String(requested.length);
+			var requestedMap = {};
+			requested.forEach(function (slug) { requestedMap[slug] = true; });
+			var requestOptions = document.querySelectorAll('#bv-modal-books .bv-modal-book-option');
+			for (var i = 0; i < requestOptions.length; i++) {
+				var checkbox = requestOptions[i].querySelector('input[type="checkbox"]');
+				if (!checkbox) continue;
+				var isAlreadyRequested = !!requestedMap[checkbox.value];
+				checkbox.disabled = isAlreadyRequested;
+				if (isAlreadyRequested) checkbox.checked = false;
+				requestOptions[i].classList.toggle('bv-modal-book-requested', isAlreadyRequested);
+				var note = requestOptions[i].querySelector('.bv-modal-book-requested-note');
+				if (isAlreadyRequested && !note) {
+					note = document.createElement('span');
+					note.className = 'bv-modal-book-requested-note';
+					note.textContent = ' (already submitted)';
+					requestOptions[i].appendChild(note);
+				} else if (!isAlreadyRequested && note) {
+					note.remove();
+				}
+			}
+			if (!requested.length) {
+				list.textContent = 'You have no active ' + (_pendingRequestType === 'hardcopy' ? 'hardcopy' : 'PDF') + ' requests.';
+				return;
+			}
+			var availableBooks = config.books || {};
+			requested.forEach(function (slug) {
+				var row = document.createElement('div');
+				row.className = 'bv-submitted-request';
+				var name = document.createElement('span');
+				name.textContent = availableBooks[slug] || slug;
+				var withdraw = document.createElement('button');
+				withdraw.type = 'button';
+				withdraw.className = 'bv-request-withdraw';
+				withdraw.textContent = 'Withdraw';
+				withdraw.onclick = function () { withdrawRequest(slug, withdraw); };
+				row.appendChild(name);
+				row.appendChild(withdraw);
+				list.appendChild(row);
+			});
+		});
+	}
+
+	function withdrawRequest(book, button) {
+		if (!window.confirm('Withdraw your request for this book?')) return;
+		button.disabled = true;
+		sendRequestOperation('withdraw', book, function (data) {
+			if (!data.ok) {
+				button.disabled = false;
+				showToast(data.error || 'Unable to withdraw request.');
+				return;
+			}
+			showToast(data.msg || 'Request withdrawn.');
+			loadSubmittedRequests();
+		});
+	}
+
 	function submitRequest() {
 		var type = _pendingRequestType;
-		if (!type || !config.selectedBook) return;
+		if (!type) return;
+		var selectedBooks = document.querySelectorAll('#bv-modal-books input[type="checkbox"]:checked');
+		if (!selectedBooks.length) {
+			var noBooksResult = document.getElementById('bv-modal-result');
+			if (noBooksResult) { noBooksResult.textContent = 'Select at least one book.'; noBooksResult.style.color = '#d73a49'; }
+			return;
+		}
 
 		var email = '';
 		if (!config.userId) {
 			var emailInput = document.getElementById('bv-modal-email');
 			email = emailInput ? emailInput.value.trim() : '';
+			if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+				var emailResult = document.getElementById('bv-modal-result');
+				if (emailResult) { emailResult.textContent = 'Enter a valid email address.'; emailResult.style.color = '#d73a49'; }
+				return;
+			}
 		}
 
 		var resultEl = document.getElementById('bv-modal-result');
@@ -1978,7 +2134,7 @@ var BookViewer = (function () {
 				if (data.ok) {
 					if (resultEl) { resultEl.textContent = data.msg || 'Request submitted!'; resultEl.style.color = '#2da44e'; }
 					showToast(data.msg || 'Request submitted!');
-					setTimeout(closeModal, 1800);
+					showRequestTab('submitted');
 				} else {
 					if (resultEl) { resultEl.textContent = data.error || 'Error. Please try again.'; resultEl.style.color = '#d73a49'; }
 				}
@@ -1986,10 +2142,12 @@ var BookViewer = (function () {
 				if (resultEl) { resultEl.textContent = 'Error submitting request.'; resultEl.style.color = '#d73a49'; }
 			}
 		};
-		var params = 'type='  + encodeURIComponent(type)
-			+ '&book='  + encodeURIComponent(config.selectedBook)
+		var params = 'type=' + encodeURIComponent(type)
 			+ '&email=' + encodeURIComponent(email)
-			+ '&csrf='  + encodeURIComponent(config.csrfToken || '');
+			+ '&csrf=' + encodeURIComponent(config.csrfToken || '');
+		for (var b = 0; b < selectedBooks.length; b++) {
+			params += '&books[]=' + encodeURIComponent(selectedBooks[b].value);
+		}
 		xhr.send(params);
 	}
 
@@ -2022,6 +2180,9 @@ var BookViewer = (function () {
 		togglePracticeMode: togglePracticeMode,
 		requestPdf: requestPdf,
 		requestHardcopy: requestHardcopy,
+		selectRequestBooks: selectRequestBooks,
+		showRequestTab: showRequestTab,
+		loadSubmittedRequests: loadSubmittedRequests,
 		closeModal: closeModal,
 		submitRequest: submitRequest
 	};

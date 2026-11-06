@@ -76,7 +76,6 @@ class qa_book_page
 		// PDF download link (per book slug) and user context for request modal
 		$pdfUrl      = ($selectedBook ? (qa_book_get('book_pdf_url__' . $selectedBook) ?: '') : '');
 		$bookTitle   = ($selectedBook && isset($books[$selectedBook])) ? $books[$selectedBook] : $selectedBook;
-		$bookVersion = $selectedBook && isset($bookPaths[$selectedBook]) && file_exists($bookPaths[$selectedBook]) ? filemtime($bookPaths[$selectedBook]) : 0;
 		$userId      = qa_get_logged_in_userid();
 		$userHandle  = qa_get_logged_in_handle() ?: '';
 		$userEmail   = qa_get_logged_in_email()  ?: '';
@@ -88,7 +87,7 @@ class qa_book_page
 			$sel = ($slug === $selectedBook) ? ' selected' : '';
 			$bookOptions .= '<option value="' . qa_html($slug) . '"' . $sel . '>' . qa_html($title) . '</option>';
 		}
-		$version = 23;
+		$version = 28;
 
 		$rootUrl = qa_path_html('book');
 		$ajaxUrl = qa_path_html('book-ajax');
@@ -105,16 +104,18 @@ class qa_book_page
 			} else {
 				$pdfButtonHtml = '<button class="bv-btn-pdf-req" onclick="BookViewer.requestPdf()">Request PDF</button>';
 			}
+		}
+		if (count($books)) {
 			$pdfButtonHtml .= ' <button class="bv-btn-hardcopy" onclick="BookViewer.requestHardcopy()">&#128218; Request Hardcopy</button>';
 		}
 
 		$pdfUrlJson     = json_encode($pdfUrl);
 		$bookTitleJson  = json_encode($bookTitle);
+		$booksJson      = json_encode($books, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 		$userIdJson     = $userId ? (int)$userId : 'null';
 		$userHandleJson = json_encode($userHandle);
 		$userEmailJson  = json_encode($userEmail);
 		$csrfJson       = json_encode($csrfToken);
-		$bookVersionJson = json_encode($bookVersion);
 
 		$qa_content['custom'] = <<<HTML
 <link rel="stylesheet" href="{$cssUrl}">
@@ -170,9 +171,29 @@ class qa_book_page
 			<label for="bv-modal-email">Your email (so we can notify you):</label>
 			<input type="email" id="bv-modal-email" placeholder="your@email.com">
 		</div>
+		<div class="bv-request-tabs" role="tablist" aria-label="Book requests">
+			<button type="button" class="bv-request-tab bv-request-tab-active" id="bv-request-tab-new" onclick="BookViewer.showRequestTab('new')" role="tab" aria-selected="true">New request</button>
+			<button type="button" class="bv-request-tab" id="bv-request-tab-submitted" onclick="BookViewer.showRequestTab('submitted')" role="tab" aria-selected="false">Submitted <span id="bv-request-count">0</span></button>
+		</div>
+		<div id="bv-request-new-panel" class="bv-request-tab-panel">
+		<div id="bv-modal-books-row">
+			<div class="bv-modal-books-heading">Select one or more books:</div>
+			<div class="bv-modal-books-actions">
+				<button type="button" onclick="BookViewer.selectRequestBooks(true)">Select all</button>
+				<button type="button" onclick="BookViewer.selectRequestBooks(false)">Clear</button>
+			</div>
+			<div id="bv-modal-books" class="bv-modal-books"></div>
+		</div>
 		<div class="bv-modal-actions">
 			<button onclick="BookViewer.submitRequest()" class="bv-modal-submit">Submit Request</button>
-			<button onclick="BookViewer.closeModal()" class="bv-modal-cancel">Cancel</button>
+		</div>
+		</div>
+		<div id="bv-request-submitted-panel" class="bv-request-tab-panel" style="display:none">
+			<div id="bv-submitted-request-list" class="bv-submitted-request-list"></div>
+			<button type="button" class="bv-request-refresh" onclick="BookViewer.loadSubmittedRequests()">Refresh requests</button>
+		</div>
+		<div class="bv-modal-actions bv-modal-footer">
+			<button onclick="BookViewer.closeModal()" class="bv-modal-cancel">Close</button>
 		</div>
 		<div id="bv-modal-result"></div>
 	</div>
@@ -187,11 +208,11 @@ class qa_book_page
 		toc: {$tocJson},
 		pdfUrl: {$pdfUrlJson},
 		bookTitle: {$bookTitleJson},
+		books: {$booksJson},
 		userId: {$userIdJson},
 		userHandle: {$userHandleJson},
 		userEmail: {$userEmailJson},
-		csrfToken: {$csrfJson},
-		bookVersion: {$bookVersionJson}
+		csrfToken: {$csrfJson}
 	};
 </script>
 <script src="{$jsUrl}"></script>

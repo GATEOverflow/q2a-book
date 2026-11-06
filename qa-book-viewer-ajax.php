@@ -40,16 +40,41 @@ class qa_book_ajax
 				exit;
 			}
 			$type     = isset($_POST['type']) ? $_POST['type'] : '';
-			$bookSlug = isset($_POST['book']) ? $_POST['book'] : '';
-			$email    = isset($_POST['email']) ? trim($_POST['email']) : '';
+			$operation = isset($_POST['operation']) ? $_POST['operation'] : 'submit';
+			$bookSlugs = isset($_POST['books']) && is_array($_POST['books']) ? $_POST['books'] : array();
+			if (empty($bookSlugs) && isset($_POST['book'])) {
+				$bookSlugs = array($_POST['book']);
+			}
+			$email    = isset($_POST['email']) && is_string($_POST['email']) ? trim($_POST['email']) : '';
 
 			if (!in_array($type, array('pdf', 'hardcopy'), true)) {
 				echo json_encode(array('error' => 'Invalid request type.'));
 				exit;
 			}
-			$bookSlug = preg_replace('/[^a-zA-Z0-9_\- ]/', '', $bookSlug);
-			if ($bookSlug === '') {
-				echo json_encode(array('error' => 'No book specified.'));
+			$allowedRaw = qa_book_get('book_viewer_allowed_books');
+			$allowedBooks = array();
+			foreach ($allowedRaw ? array_filter(array_map('trim', explode("\n", $allowedRaw))) : array() as $relPath) {
+				$slug = basename($relPath, '.html');
+				if ($slug !== '') $allowedBooks[$slug] = true;
+			}
+			$bookSlugs = array_values(array_unique(array_filter(array_map(function ($slug) {
+				return is_scalar($slug) ? trim((string)$slug) : '';
+			}, $bookSlugs), function ($slug) {
+				return $slug !== '' && preg_match('/^[a-zA-Z0-9_\- ]+$/', $slug);
+			})));
+			$bookSlugs = array_values(array_filter($bookSlugs, function ($slug) use ($allowedBooks) {
+				return isset($allowedBooks[$slug]);
+			}));
+			$userId    = qa_get_logged_in_userid();
+			$handle    = qa_get_logged_in_handle();
+			$userEmail = qa_get_logged_in_email();
+			if ($userId) $email = $userEmail ?: '';
+			if (!in_array($operation, array('submit', 'list', 'withdraw'), true)) {
+				echo json_encode(array('error' => 'Invalid request operation.'));
+				exit;
+			}
+			if (!qa_get_logged_in_userid() && $email === '') {
+				echo json_encode(array('error' => 'Enter your email address so we can identify your request.'));
 				exit;
 			}
 			if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -57,43 +82,78 @@ class qa_book_ajax
 				exit;
 			}
 
-			$userId    = qa_get_logged_in_userid();
-			$handle    = qa_get_logged_in_handle();
-			$userEmail = qa_get_logged_in_email();
-			if ($email === '' && $userEmail) {
-				$email = $userEmail;
-			}
-
-			// Deduplicate: same user/email, same book+type within the last hour
-			if ($userId) {
-				$recent = qa_db_read_one_value(qa_db_query_sub(
-					'SELECT COUNT(*) FROM ^book_pdf_requests WHERE bookslug=$ AND type=$ AND userid=$ AND created > DATE_SUB(NOW(), INTERVAL 1 HOUR)',
-					$bookSlug, $type, $userId
-				), true);
-			} elseif ($email !== '') {
-				$recent = qa_db_read_one_value(qa_db_query_sub(
-					'SELECT COUNT(*) FROM ^book_pdf_requests WHERE bookslug=$ AND type=$ AND email=$ AND created > DATE_SUB(NOW(), INTERVAL 1 HOUR)',
-					$bookSlug, $type, $email
-				), true);
-			} else {
-				$recent = 0;
-			}
-
-			if ($recent > 0) {
-				echo json_encode(array('ok' => true, 'msg' => 'Your request is already recorded. We\'ll follow up soon!'));
+			if ($operation === 'list') {
+				if ($userId) {
+					$requestRows = qa_db_read_all_assoc(qa_db_query_sub(
+						'SELECT DISTINCT bookslug FROM ^book_pdf_requests WHERE type=$ AND (userid=$ OR (userid IS NULL AND email=$)) ORDER BY bookslug',
+						$type, $userId, $email
+					));
+				} else {
+					$requestRows = qa_db_read_all_assoc(qa_db_query_sub(
+						'SELECT DISTINCT bookslug FROM ^book_pdf_requests WHERE type=$ AND userid IS NULL AND email=$ ORDER BY bookslug',
+						$type, $email
+					));
+				}
+				echo json_encode(array('ok' => true, 'books' => array_values(array_map(function ($row) { return $row['bookslug']; }, $requestRows))));
 				exit;
 			}
 
-			qa_db_query_sub(
-				'INSERT INTO ^book_pdf_requests (bookslug, type, userid, handle, email) VALUES ($, $, $, $, $)',
-				$bookSlug, $type,
-				$userId  ?: null,
-				$handle  ?: null,
-				$email   ?: null
-			);
+			$withdrawBook = isset($_POST['book']) && is_string($_POST['book']) ? trim($_POST['book']) : '';
+			if ($operation === 'withdraw') {
+				if (!isset($allowedBooks[$withdrawBook])) {
+					echo json_encode(array('error' => 'Invalid book.'));
+					exit;
+				}
+				if ($userId) {
+					qa_db_query_sub('DELETE FROM ^book_pdf_requests WHERE bookslug=$ AND type=$ AND (userid=$ OR (userid IS NULL AND email=$))', $withdrawBook, $type, $userId, $email);
+				} else {
+					qa_db_query_sub('DELETE FROM ^book_pdf_requests WHERE bookslug=$ AND type=$ AND userid IS NULL AND email=$', $withdrawBook, $type, $email);
+				}
+				echo json_encode(array('ok' => true, 'msg' => 'Your request was withdrawn.'));
+				exit;
+			}
+
+			if (empty($bookSlugs)) {
+				echo json_encode(array('error' => 'Select at least one available book.'));
+				exit;
+			}
+
+			// A request remains active until an administrator deletes/resets it.
+			$submitted = 0;
+			$alreadyRecorded = 0;
+			foreach ($bookSlugs as $bookSlug) {
+				if ($userId) {
+					$existing = qa_db_read_one_value(qa_db_query_sub(
+						'SELECT COUNT(*) FROM ^book_pdf_requests WHERE bookslug=$ AND type=$ AND userid=$',
+						$bookSlug, $type, $userId
+					), true);
+				} else {
+					$existing = qa_db_read_one_value(qa_db_query_sub(
+						'SELECT COUNT(*) FROM ^book_pdf_requests WHERE bookslug=$ AND type=$ AND email=$',
+						$bookSlug, $type, $email
+					), true);
+				}
+				if ($existing > 0) {
+					$alreadyRecorded++;
+					continue;
+				}
+
+				qa_db_query_sub(
+					'INSERT INTO ^book_pdf_requests (bookslug, type, userid, handle, email) VALUES ($, $, $, $, $)',
+					$bookSlug, $type,
+					$userId  ?: null,
+					$handle  ?: null,
+					$email   ?: null
+				);
+				$submitted++;
+			}
 
 			$label = ($type === 'hardcopy') ? 'Hardcopy request' : 'PDF request';
-			echo json_encode(array('ok' => true, 'msg' => $label . ' recorded. Thank you!'));
+			$message = $submitted
+				? $submitted . ' ' . $label . ($submitted === 1 ? '' : 's') . ' recorded.'
+				: 'Your request' . (count($bookSlugs) === 1 ? ' is' : 's are') . ' already recorded.';
+			if ($alreadyRecorded && $submitted) $message .= ' ' . $alreadyRecorded . ' already on file.';
+			echo json_encode(array('ok' => true, 'msg' => $message . ' Thank you!'));
 			exit;
 		}
 
