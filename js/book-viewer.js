@@ -350,11 +350,40 @@ var BookViewer = (function () {
 		}
 	}
 
+	function normalizeMathjaxContent(container) {
+		if (!container || !container.querySelector) return;
+		var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null, false);
+		var mathPattern = /\\(?:begin\{array\}|text\{|rightarrow|hline|left|right)|\\%\\s*hline/i;
+		while (walker.nextNode()) {
+			var node = walker.currentNode;
+			var text = node.nodeValue || '';
+			if (!mathPattern.test(text)) continue;
+			text = text
+				.replace(/\\%\s*hline/gi, '')
+				.replace(/\u00A0+/g, ' ')
+				.replace(/&nbsp;/gi, ' ')
+				.replace(/&amp;/gi, '&');
+			if (text !== node.nodeValue) {
+				node.nodeValue = text;
+			}
+		}
+	}
+
+	function sanitizeMathContent(rawHtml) {
+		if (!rawHtml) return rawHtml;
+		return rawHtml
+			.replace(/\\%\s*\\?hline/gi, '\\\\hline')
+			.replace(/&nbsp;/gi, ' ')
+			.replace(/&amp;/gi, '&');
+	}
+
 	function displayContent(html, item) {
 		lastLoadedItem = item;
 		var contentArea = document.getElementById('bv-content-area');
 		var navBar = buildNavBar(item);
+		html = sanitizeMathContent(html);
 		contentArea.innerHTML = navBar + html + navBar;
+		normalizeMathjaxContent(contentArea);
 
 		// Re-render MathJax if available
 		if (window.MathJax) {
@@ -1777,7 +1806,7 @@ var BookViewer = (function () {
 	function submitPracticeAnswer(panel) {
 		var qType = panel.getAttribute('data-qtype');
 		var correctAns = panel.getAttribute('data-answer').toUpperCase().trim();
-		var userAns = '';
+			var userAns = '';
 		var resultEl = panel.querySelector('.bv-practice-result');
 
 		if (qType === 'MCQ') {
@@ -1839,7 +1868,7 @@ var BookViewer = (function () {
 		} else {
 			// NAT: compare numerically with tolerance.
 			// correctAns may contain multiple comma-separated groups, each either
-			// a range "lo:hi" or a single value, e.g. "212.9:215.3, 216.5:216.7"
+			// a range "lo:hi" or a single value, e.g. "212.9:215.3", "216.5:216.7" or "216.5,216.7"
 			var userNum = parseFloat(userAns);
 			if (isNaN(userNum)) return false;
 
@@ -1963,7 +1992,6 @@ var BookViewer = (function () {
 
 		if (modal) modal.style.display = 'flex';
 		showRequestTab('new');
-		loadSubmittedRequests();
 	}
 
 	function closeModal() {
