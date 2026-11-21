@@ -35,6 +35,7 @@ class qa_book_page
 	public function process_request($request)
 	{
 		$qa_content = qa_content_prepare();
+		$qa_content['description'] = 'The GATE Overflow PYQ book: all GATE CSE previous year questions with detailed solutions, organised subject-wise and topic-wise.';
 		$qa_content['title'] = 'GATE Overflow PYQ Book';
 
 		// Determine which book file to show

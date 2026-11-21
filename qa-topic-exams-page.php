@@ -35,6 +35,7 @@ class qa_topic_exams_page
 	public function process_request($request)
 	{
 		$qa_content = qa_content_prepare(true);
+		$qa_content['description'] = 'Topic-wise practice tests built from GATE CSE previous year questions, with instant scoring and detailed solutions.';
 		$qa_content['title'] = 'GATE CSE PYQs — Topic-wise Practice Tests';
 
 		$siteUrl = rtrim(qa_opt('site_url'), '/');
