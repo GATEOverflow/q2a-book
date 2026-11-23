@@ -66,6 +66,7 @@ class qa_book_page
 		// Build the TOC index for the selected book
 		$selectedBook = '';
 		$tocJson = '[]';
+		$selectedSection = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)qa_get('section'));
 		if ($bookSlug && isset($books[$bookSlug])) {
 			$selectedBook = $bookSlug;
 			$tocJson = $this->buildTocJson($bookPaths[$bookSlug]);
@@ -88,7 +89,7 @@ class qa_book_page
 			$sel = ($slug === $selectedBook) ? ' selected' : '';
 			$bookOptions .= '<option value="' . qa_html($slug) . '"' . $sel . '>' . qa_html($title) . '</option>';
 		}
-		$version = 31;
+		$version = 32;
 
 		$rootUrl = qa_path_html('book');
 		$ajaxUrl = qa_path_html('book-ajax');
@@ -113,6 +114,7 @@ class qa_book_page
 		$pdfUrlJson     = json_encode($pdfUrl);
 		$bookTitleJson  = json_encode($bookTitle);
 		$booksJson      = json_encode($books, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+		$selectedSectionJson = json_encode($selectedSection);
 		$userIdJson     = $userId ? (int)$userId : 'null';
 		$userHandleJson = json_encode($userHandle);
 		$userEmailJson  = json_encode($userEmail);
@@ -204,6 +206,7 @@ class qa_book_page
 		ajaxUrl: '{$ajaxUrl}',
 		rootUrl: '{$rootUrl}',
 		selectedBook: '{$selectedBook}',
+		selectedSection: {$selectedSectionJson},
 		listsEnabled: {$listsEnabled},
 		notesEnabled: {$notesEnabled},
 		toc: {$tocJson},

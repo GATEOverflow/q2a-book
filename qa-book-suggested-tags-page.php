@@ -106,10 +106,8 @@ class qa_book_suggested_tags_page
 					), true);
 					if ($post) {
 						$existingTags = array_filter(array_map('trim', explode(',', (string) $post['tags'])));
-						$existingTags = array_diff($existingTags, [$tagToRemove]);
-						qa_db_query_sub("UPDATE ^posts SET tags=$ WHERE postid=#", implode(',', $existingTags), $ownerPostId);
-						// Also update word table tag count
-						qa_db_query_sub("UPDATE ^words SET tagcount=GREATEST(0, tagcount-1) WHERE word=$", $tagToRemove);
+						$existingTags = array_values(array_diff($existingTags, [$tagToRemove]));
+						qa_post_set_content($ownerPostId, null, null, null, $existingTags, null, null, qa_get_logged_in_userid());
 					}
 					// Reject all suggestions for this tag
 					qa_db_query_sub("UPDATE ^tag_suggestions SET status='rejected' WHERE suggested_tags=$ AND status IS NULL", $tagToRemove);
@@ -489,31 +487,7 @@ class qa_book_suggested_tags_page
 		$mergedTags = array_values(array_unique(array_merge($currentTags, $newTags)));
 		$newTagString = implode(',', $mergedTags);
 
-		qa_db_query_sub("UPDATE ^posts SET tags=$ WHERE postid=#", $newTagString, $postid);
-
-		// Update posttags and word counts
-		foreach ($mergedTags as $oneTag) {
-			if ($oneTag === '') continue;
-			$wordId = qa_db_read_one_value(qa_db_query_sub(
-				"SELECT wordid FROM ^words WHERE word=$", $oneTag
-			), true);
-
-			if (!$wordId) {
-				qa_db_query_sub("INSERT INTO ^words (word, tagcount) VALUES ($, 0)", $oneTag);
-				$wordId = qa_db_last_insert_id();
-			}
-
-			if ($wordId) {
-				qa_db_query_sub("INSERT IGNORE INTO ^posttags (postid, wordid) VALUES (#, #)", $postid, (int) $wordId);
-			}
-		}
-
-		// Update tag counts for all affected words
-		qa_db_query_sub(
-			"UPDATE ^words w SET tagcount=(SELECT COUNT(*) FROM ^posttags pt WHERE pt.wordid=w.wordid)
-			 WHERE w.word IN ($)",
-			$newTagString
-		);
+		qa_post_set_content($postid, null, null, null, $mergedTags, null, null, qa_get_logged_in_userid());
 
 		// Mark suggestion as approved
 		qa_db_query_sub("UPDATE ^tag_suggestions SET status='approved', suggested_tags=$ WHERE id=#", $newTagString, $suggestionId);
@@ -609,26 +583,9 @@ class qa_book_suggested_tags_page
 		}
 		$mergedTags   = array_values(array_unique(array_merge($currentTags, $newTags)));
 		$newTagString = implode(',', $mergedTags);
-
-		qa_db_query_sub("UPDATE {$prefix}posts SET tags=$ WHERE postid=#", $newTagString, $postid);
-
-		foreach ($mergedTags as $oneTag) {
-			if ($oneTag === '') continue;
-			$wordId = qa_db_read_one_value(
-				qa_db_query_sub("SELECT wordid FROM {$prefix}words WHERE word=$", $oneTag), true
-			);
-			if (!$wordId) {
-				qa_db_query_sub("INSERT INTO {$prefix}words (word, tagcount) VALUES ($, 0)", $oneTag);
-				$wordId = qa_db_last_insert_id();
-			}
-			if ($wordId) {
-				qa_db_query_sub("INSERT IGNORE INTO {$prefix}posttags (postid, wordid) VALUES (#, #)", $postid, (int) $wordId);
-			}
+		if (!$this->updateBranchPostTags((int)$postid, $newTagString, $prefix)) {
+			return ['ok' => false, 'message' => 'Could not update the branch question tag index.'];
 		}
-		qa_db_query_sub(
-			"UPDATE {$prefix}words w SET tagcount=(SELECT COUNT(*) FROM {$prefix}posttags pt WHERE pt.wordid=w.wordid) WHERE w.word IN ($)",
-			$newTagString
-		);
 		qa_db_query_sub(
 			"UPDATE {$prefix}tag_suggestions SET status='approved', suggested_tags=$ WHERE id=#",
 			$newTagString, $suggestionId
@@ -637,6 +594,64 @@ class qa_book_suggested_tags_page
 		$added = array_diff($mergedTags, $currentTags);
 		$addedStr = !empty($added) ? ' Added: ' . implode(', ', $added) : ' (no new tags)';
 		return ['ok' => true, 'message' => 'Approved #' . $suggestionId . ' for Q#' . $postid . '.' . $addedStr];
+	}
+
+	private function updateBranchPostTags(int $postid, string $tagString, string $prefix): bool
+	{
+		if (!preg_match('/^qa[a-z0-9_]*_$/', $prefix)) {
+			return false;
+		}
+		$post = qa_db_read_one_assoc(qa_db_query_sub(
+			"SELECT tags, created FROM {$prefix}posts WHERE postid=# AND type='Q'",
+			$postid
+		), true);
+		if (!$post) {
+			return false;
+		}
+
+		$oldTags = array_filter(array_map('trim', explode(',', (string)$post['tags'])));
+		$newTags = array_values(array_unique(array_filter(array_map('trim', explode(',', $tagString)))));
+		$affectedTags = array_values(array_unique(array_merge($oldTags, $newTags)));
+		$wordIds = [];
+		foreach ($newTags as $tag) {
+			$wordId = qa_db_read_one_value(qa_db_query_sub(
+				"SELECT wordid FROM {$prefix}words WHERE word=$ LIMIT 1",
+				$tag
+			), true);
+			if (!$wordId) {
+				qa_db_query_sub("INSERT INTO {$prefix}words (word, tagcount) VALUES ($, 0)", $tag);
+				$wordId = qa_db_last_insert_id();
+			}
+			if ($wordId) {
+				$wordIds[] = (int)$wordId;
+			}
+		}
+
+		qa_db_query_sub('START TRANSACTION');
+		try {
+			qa_db_query_sub("UPDATE {$prefix}posts SET tags=$ WHERE postid=#", implode(',', $newTags), $postid);
+			qa_db_query_sub("DELETE FROM {$prefix}posttags WHERE postid=#", $postid);
+			if ($wordIds) {
+				qa_db_query_sub(
+					"INSERT INTO {$prefix}posttags (postid, wordid, postcreated) "
+					. "SELECT p.postid,w.wordid,p.created FROM {$prefix}posts p JOIN {$prefix}words w ON w.wordid IN ($) "
+					. "WHERE p.postid=#",
+					$wordIds,
+					$postid
+				);
+			}
+			foreach ($affectedTags as $tag) {
+				qa_db_query_sub(
+					"UPDATE {$prefix}words w SET tagcount=(SELECT COUNT(DISTINCT pt.postid) FROM {$prefix}posttags pt WHERE pt.wordid=w.wordid) WHERE w.word=$",
+					$tag
+				);
+			}
+			qa_db_query_sub('COMMIT');
+		} catch (Throwable $e) {
+			qa_db_query_sub('ROLLBACK');
+			throw $e;
+		}
+		return true;
 	}
 
 	/**

@@ -2219,8 +2219,11 @@ foreach($cats as $cat) {
                 //echo"<br>";
                 if(qa_get('replace'))
                 {
-                    $query = "update ^posts set tags = $ where postid = #";
-                    qa_db_query_sub($query, $q['tags'].",descriptive", $q['postid']);
+                    $questionTags = array_filter(array_map('trim', explode(',', (string)$q['tags'])));
+                    if (!in_array('descriptive', $questionTags, true)) {
+                        $questionTags[] = 'descriptive';
+                        qa_post_set_content((int)$q['postid'], null, null, null, $questionTags, null, null, qa_get_logged_in_userid());
+                    }
                     echo $q['postid'];
                     //	exit;
                 }

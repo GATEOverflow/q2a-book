@@ -79,8 +79,22 @@ var BookViewer = (function () {
 		if (tocData.length > 0) {
 			renderToc(tocData);
 			loadFinishedTopics();
-			restorePoint();
+			var requestedSection = config.selectedSection ? findTocItem(tocData, config.selectedSection) : null;
+			if (requestedSection) {
+				loadSection(requestedSection);
+			} else {
+				restorePoint();
+			}
 		}
+	}
+
+	function findTocItem(items, sectionId) {
+		for (var index = 0; index < items.length; index++) {
+			if (items[index].id === sectionId) return items[index];
+			var childMatch = findTocItem(items[index].children || [], sectionId);
+			if (childMatch) return childMatch;
+		}
+		return null;
 	}
 
 	// --- TOC Rendering ---
