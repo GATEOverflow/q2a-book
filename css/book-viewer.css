@@ -542,15 +542,6 @@ html[data-theme="dark"] #bv-content-area .question {
 	clear: both;
 }
 
-/* MathJax display fixes */
-#bv-content-area .MathJax {
-	font-size: 100% !important;
-}
-
-#bv-content-area .MathJax_Display {
-	overflow-x: auto;
-	overflow-y: hidden;
-}
 
 /* Prev / Next topic navigation bar */
 .bv-nav-bar {

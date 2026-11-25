@@ -89,7 +89,7 @@ class qa_book_page
 			$sel = ($slug === $selectedBook) ? ' selected' : '';
 			$bookOptions .= '<option value="' . qa_html($slug) . '"' . $sel . '>' . qa_html($title) . '</option>';
 		}
-		$version = 32;
+		$version = 33;
 
 		$rootUrl = qa_path_html('book');
 		$ajaxUrl = qa_path_html('book-ajax');
@@ -122,18 +122,6 @@ class qa_book_page
 
 		$qa_content['custom'] = <<<HTML
 <link rel="stylesheet" href="{$cssUrl}">
-<script type="text/x-mathjax-config">
-	MathJax.Hub.Config({
-		tex2jax: {
-			inlineMath: [['\$','\$'], ['\\\\(','\\\\)']],
-			displayMath: [['\$\$','\$\$'], ['\\\\[','\\\\]']],
-			processEscapes: true
-		},
-		menuSettings: {CHTMLpreview: false},
-		skipStartupTypeset: true
-	});
-</script>
-<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
 <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/prettify/r298/prettify.min.js"></script>
 <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/prettify/r298/lang-c.min.js"></script>
 <div id="book-viewer-app">

@@ -254,17 +254,8 @@ class qa_book_ajax
 
 		$html = $this->extractSection($filePath, $sectionId, $sectionType);
 
-		// Normalize lang-c_cpp -> lang-cpp so Prettify r298 (which registers
-		// 'c','cpp','cxx' but NOT 'c_cpp') applies proper C/C++ highlighting.
+		// Normalize lang-c_cpp -> lang-cpp so Prettify r298 applies C/C++ highlighting.
 		$html = str_replace('lang-c_cpp', 'lang-cpp', $html);
-
-		$html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-
-		// MathJax breaks on generated row terminators like `\%\hline` in some grammar tables.
-		// Keep the row-break and remove only the comment marker so the array stays valid.
-		$html = preg_replace('/\\%\s*\\?hline/iu', '\\hline', $html);
-		$html = preg_replace('/&nbsp;/i', ' ', $html);
-		$html = preg_replace('/&amp;/i', '&', $html);
 
 		echo json_encode(array(
 			'html' => $html,

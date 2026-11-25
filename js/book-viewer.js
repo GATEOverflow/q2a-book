@@ -364,48 +364,16 @@ var BookViewer = (function () {
 		}
 	}
 
-	function normalizeMathjaxContent(container) {
-		if (!container || !container.querySelector) return;
-		var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null, false);
-		var mathPattern = /\\(?:begin\{array\}|text\{|rightarrow|hline|left|right)|\\%\\s*hline/i;
-		while (walker.nextNode()) {
-			var node = walker.currentNode;
-			var text = node.nodeValue || '';
-			if (!mathPattern.test(text)) continue;
-			text = text
-				.replace(/\\%\s*hline/gi, '')
-				.replace(/\u00A0+/g, ' ')
-				.replace(/&nbsp;/gi, ' ')
-				.replace(/&amp;/gi, '&');
-			if (text !== node.nodeValue) {
-				node.nodeValue = text;
-			}
-		}
-	}
-
-	function sanitizeMathContent(rawHtml) {
-		if (!rawHtml) return rawHtml;
-		return rawHtml
-			.replace(/\\%\s*\\?hline/gi, '\\\\hline')
-			.replace(/&nbsp;/gi, ' ')
-			.replace(/&amp;/gi, '&');
-	}
-
 	function displayContent(html, item) {
 		lastLoadedItem = item;
 		var contentArea = document.getElementById('bv-content-area');
 		var navBar = buildNavBar(item);
-		html = sanitizeMathContent(html);
 		contentArea.innerHTML = navBar + html + navBar;
-		normalizeMathjaxContent(contentArea);
 
-		// Re-render MathJax if available
-		if (window.MathJax) {
-			if (MathJax.Hub && MathJax.Hub.Queue) {
-				MathJax.Hub.Queue(['Typeset', MathJax.Hub, contentArea]);
-			} else if (MathJax.typesetPromise) {
-				MathJax.typesetPromise([contentArea]).catch(function() {});
-			}
+		// Math rendering is provided by the site-wide KaTeX formatter plugin.
+		// typeset() accepts an element and queues it until KaTeX/auto-render are ready.
+		if (typeof typeset === 'function') {
+			typeset(function () { return contentArea; });
 		}
 
 		// Re-run code prettify if available.
