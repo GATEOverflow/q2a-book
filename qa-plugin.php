@@ -1098,7 +1098,13 @@ function qa_book_generate_category_intro($categoryName, $topics, $bookname) {
         $exam = 'aptitude exams (CAT, GATE General Aptitude, XAT, bank/SSC and campus placement tests)';
         $examShort = 'aptitude exams';
     } elseif (QA_MYSQL_TABLE_PREFIX !== 'qa_') {
-        $exam = $examShort = qa_opt('site_title');
+        $gateNames = [
+            'qacivil_' => 'GATE Civil Engineering', 'qabt_' => 'GATE Biotechnology', 'qach_' => 'GATE Chemical Engineering',
+            'qaec_' => 'GATE Electronics and Communication Engineering', 'qaee_' => 'GATE Electrical Engineering',
+            'qain_' => 'GATE Instrumentation Engineering', 'qame_' => 'GATE Mechanical Engineering',
+            'qaxe_' => 'GATE Engineering Sciences (XE)', 'qaes_' => 'Engineering Services Examination (ESE)',
+        ];
+        $exam = $examShort = $gateNames[QA_MYSQL_TABLE_PREFIX] ?? qa_opt('site_title');
     }
 
     $topicList = implode(', ', $topics);
@@ -2487,7 +2493,8 @@ foreach($cats as $cat) {
                 error_log("PDF starting");
                 $pdfname = bin2hex(random_bytes(10));
 
-                $command = 'nohup '.dirname(__FILE__).'/wkhtmltopdf --javascript-delay 12800 -T 20mm -B 20mm --header-spacing 6   --title "GATE Overflow Book" --no-stop-slow-scripts   --load-error-handling ignore  --enable-local-file-access  toc    '.dirname(__FILE__).'/../../'.$file_location.'  --zoom 0.6 --enable-toc-back-links   '.dirname(__FILE__).'/../../share/'.$pdfname.'.pdf  >/dev/null 2>&1 </dev/null ; /usr/bin/php '.dirname(__FILE__).'/sendemail.php "'.qa_network_get($branch).'share/'.$pdfname.'.pdf" "'.$toemail.'" "'.$tohandle.'" >/dev/null 2>&1 &';
+                $pdfTitle = QA_MYSQL_TABLE_PREFIX === 'qa_' ? 'GATE Overflow Book' : qa_opt('site_title') . ' Book';
+                $command = 'nohup '.dirname(__FILE__).'/wkhtmltopdf --javascript-delay 12800 -T 20mm -B 20mm --header-spacing 6   --title '.escapeshellarg($pdfTitle).' --no-stop-slow-scripts   --load-error-handling ignore  --enable-local-file-access  toc    '.dirname(__FILE__).'/../../'.$file_location.'  --zoom 0.6 --enable-toc-back-links   '.dirname(__FILE__).'/../../share/'.$pdfname.'.pdf  >/dev/null 2>&1 </dev/null ; /usr/bin/php '.dirname(__FILE__).'/sendemail.php "'.qa_network_get($branch).'share/'.$pdfname.'.pdf" "'.$toemail.'" "'.$tohandle.'" >/dev/null 2>&1 &';
                 error_log($command);
                 qa_book_set($booknamesuffix, $pdfname, true);
                 exec($command);

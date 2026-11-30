@@ -35,8 +35,14 @@ class qa_book_page
 	public function process_request($request)
 	{
 		$qa_content = qa_content_prepare();
-		$qa_content['description'] = 'The GATE Overflow PYQ book: all GATE CSE previous year questions with detailed solutions, organised subject-wise and topic-wise.';
-		$qa_content['title'] = 'GATE Overflow PYQ Book';
+		if (QA_MYSQL_TABLE_PREFIX === 'qa_') {
+			$qa_content['description'] = 'The GATE Overflow PYQ book: all GATE CSE previous year questions with detailed solutions, organised subject-wise and topic-wise.';
+			$qa_content['title'] = 'GATE Overflow PYQ Book';
+		} else {
+			$siteTitle = qa_opt('site_title');
+			$qa_content['description'] = 'The ' . $siteTitle . ' PYQ book: previous year questions with detailed solutions, organised subject-wise and topic-wise.';
+			$qa_content['title'] = $siteTitle . ' PYQ Book';
+		}
 
 		// Determine which book file to show
 		$parts = explode('/', $request);
