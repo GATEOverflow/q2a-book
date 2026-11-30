@@ -188,10 +188,15 @@ function qa_book_getallcats(&$cats, $all=false, $em=false)	{
 
 }
 
+// options stored per network site rather than in the shared qa_ table
+function qa_book_site_scoped_key($key) {
+    return in_array($key, array('book_viewer_allowed_books'), true);
+}
+
 function qa_book_get($key,$prefix = null,$book="book_") {
     global $qa_book_cache;
     if (!is_array($qa_book_cache)) $qa_book_cache = array();
-    if($prefix) $pre = "^"; else $pre = "qa_";
+    if($prefix || qa_book_site_scoped_key($key)) $pre = "^"; else $pre = "qa_";
     if($book === "book_") {
         if(isset($qa_book_cache[$key])) {
             return $qa_book_cache[$key];
@@ -209,7 +214,7 @@ function qa_book_get($key,$prefix = null,$book="book_") {
 function qa_book_set($key, $value, $prefix = null) {
     global $qa_book_cache;
     if (is_array($qa_book_cache) && isset($qa_book_cache[$key])) unset($qa_book_cache[$key]);
-    if($prefix) $pre = "^"; else $pre = "qa_";
+    if($prefix || qa_book_site_scoped_key($key)) $pre = "^"; else $pre = "qa_";
     $table = $pre."book_options";
     $query = "insert into $table (title, content) values ($,$) on duplicate key update content = $";
     //	error_log($query." ".$value." ".$key);
@@ -1082,21 +1087,33 @@ function qa_book_generate_category_intro($categoryName, $topics, $bookname) {
     }
 
     $apiKey = qa_opt('openai_gemini_api_key');
+    if (empty($apiKey) && QA_MYSQL_TABLE_PREFIX !== 'qa_') {
+        $apiKey = qa_db_read_one_value(qa_db_query_raw("SELECT content FROM qa_options WHERE title='openai_gemini_api_key'"), true);
+    }
     if (empty($apiKey)) return '';
 
+    $exam = 'GATE Computer Science';
+    $examShort = 'GATE CS';
+    if (QA_MYSQL_TABLE_PREFIX === 'qaaptitude_') {
+        $exam = 'aptitude exams (CAT, GATE General Aptitude, XAT, bank/SSC and campus placement tests)';
+        $examShort = 'aptitude exams';
+    } elseif (QA_MYSQL_TABLE_PREFIX !== 'qa_') {
+        $exam = $examShort = qa_opt('site_title');
+    }
+
     $topicList = implode(', ', $topics);
-    $prompt = "You are writing a comprehensive study guide introduction for the \"$categoryName\" chapter of a GATE Computer Science exam preparation book. "
+    $prompt = "You are writing a comprehensive study guide introduction for the \"$categoryName\" chapter of a $exam preparation book. "
         . "The chapter covers these topics: $topicList.\n\n"
         . "Write a detailed, exam-focused reference section (1500-2500 words) structured as follows:\n\n"
-        . "1. **Subject Overview** (1 paragraph): What this subject is about and why it matters for GATE CS. Mention typical weightage and question patterns.\n\n"
+        . "1. **Subject Overview** (1 paragraph): What this subject is about and why it matters for $examShort. Mention typical weightage and question patterns.\n\n"
         . "2. **Topic-wise Key Concepts**: For EACH topic listed above, provide a dedicated subsection with:\n"
         . "   - Definition and core idea in 2-3 sentences\n"
         . "   - All important formulas, theorems, and results (numbered or bulleted)\n"
         . "   - Key properties and identities students must memorize\n"
-        . "   - Common pitfalls or tricky points that appear in GATE questions\n"
+        . "   - Common pitfalls or tricky points that appear in $examShort questions\n"
         . "   - Standard problem-solving techniques or shortcuts\n\n"
         . "3. **Quick Formula Reference**: A consolidated table or bulleted list of ALL important formulas from all topics above, organized for quick revision.\n\n"
-        . "4. **Important Tips for GATE**: 5-8 practical exam tips specific to this subject — what to watch out for, common mistakes, time-saving tricks.\n\n"
+        . "4. **Important Tips for $examShort**: 5-8 practical exam tips specific to this subject — what to watch out for, common mistakes, time-saving tricks.\n\n"
         . "Rules:\n"
         . "- Use LaTeX notation with \\( \\) for inline math and \\[ \\] for display math for ALL formulas and mathematical expressions.\n"
         . "- Be thorough — include every formula and result a student would need. Do not skip any topic.\n"
@@ -1132,6 +1149,10 @@ function qa_book_generate_category_intro($categoryName, $topics, $bookname) {
 
     $decoded = json_decode($response, true);
     $text = $decoded['candidates'][0]['content']['parts'][0]['text'] ?? '';
+    $text = trim(preg_replace('/^```(?:html)?\s*|\s*```$/i', '', trim($text)));
+    if (preg_match('#<body[^>]*>(.*)</body>#is', $text, $bm)) {
+        $text = trim($bm[1]);
+    }
 
     if (empty($text)) return '';
 
