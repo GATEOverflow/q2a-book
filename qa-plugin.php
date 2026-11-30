@@ -1832,6 +1832,7 @@ foreach($cats as $cat) {
     //	echo "<br>";
     //		continue;
     //	exit;
+    if (!$category_intro_enabled) $booknamesuffix .= "_no-notes";
     $booknamesuffix .= ".html";
     $qs = qa_db_read_all_assoc(
             qa_db_query_sub(
@@ -2453,6 +2454,7 @@ foreach($cats as $cat) {
 
         $siteTitle = $bookTitle ? $bookTitle : qa_opt('site_title');
         if ($volume) $siteTitle .= ' Volume ' . $volume;
+        if (!$category_intro_enabled) $siteTitle .= ' (no-notes)';
         $book = str_replace('[book-title]',$siteTitle,$book);
         $book = str_replace('[site-url]',qa_network_get($branch),$book);
         $book = str_replace('[date]',date('M j, Y'),$book);
