@@ -1642,16 +1642,27 @@ if($bw)
 if($volume)
 {
     //$iscats = false;
-    switch($volume)
-    {
-        case 1:
-            $catinc = " and qs.categoryid in (13,26,27,28,29,30,31,32,33,35,112,113)";break;
-        case 2:
-            $catinc = " and qs.categoryid in (2,12,14,18,36,37,118)";break;
-        case 3:
-            $catinc = " and qs.categoryid in (15,16,17,19,22)";break;
-        case 4:
-            $catinc = " and qs.categoryid in (15,16,17,19,22)";break;
+    if (QA_MYSQL_TABLE_PREFIX === 'qaaptitude_') {
+        switch ($volume) {
+            case 1:
+                $catinc = " and qs.categoryid = 3"; break;
+            case 2:
+                $catinc = " and qs.categoryid = 2"; break;
+            case 3:
+                $catinc = " and qs.categoryid not in (2,3)"; break;
+        }
+    } else {
+        switch($volume)
+        {
+            case 1:
+                $catinc = " and qs.categoryid in (13,26,27,28,29,30,31,32,33,35,112,113)";break;
+            case 2:
+                $catinc = " and qs.categoryid in (2,12,14,18,36,37,118)";break;
+            case 3:
+                $catinc = " and qs.categoryid in (15,16,17,19,22)";break;
+            case 4:
+                $catinc = " and qs.categoryid in (15,16,17,19,22)";break;
+        }
     }
     // Load extra filter tags for this volume from admin settings
     $volExtraTags = qa_book_get('extra_filter_tags_vol' . $volume);
@@ -1725,6 +1736,8 @@ for($i=1; $i <= 10; $i++) {
 }
 
 $category_intro_enabled = qa_get('category_intro');
+$commonDataLinks = function_exists('qa_common_data_book_links') ? qa_common_data_book_links() : array();
+$commonDataSeen = array();
 
 foreach($cats as $cat) {
     $qcount=0;
@@ -2281,6 +2294,15 @@ foreach($cats as $cat) {
             $oneq = str_replace('[qanchor]','question'.$q['postid'],$oneq);
             $oneq = str_replace('[qurl]', qa_html(qa_q_request($q['postid'],$q['title'])),$oneq);
             $oneq = str_replace('[site-url]', qa_network_get($branch),$oneq);
+            if (!$shuffle && !$branch && $q['format'] === 'html' && isset($commonDataLinks[(int) $q['postid']])) {
+                $commonData = $commonDataLinks[(int) $q['postid']];
+                if (qa_common_data_replace_fragment($q['content'], $commonData['fragment'], ' ') !== null) {
+                    $commonSection = ($iscats ? (string) $cat['categoryid'] : 'all') . ':' . (string) $topicanchor;
+                    $qcontent = qa_common_data_book_mark($qcontent, qa_viewer_html($commonData['fragment'], 'html'),
+                        qa_viewer_html($commonData['passage'], 'html'), $commonData['passageid'], $commonSection,
+                        $q['postid'], $nnumber, $commonDataSeen);
+                }
+            }
             $oneq = str_replace('[question]',$qcontent,$oneq);
             if($inline_options)
             {
@@ -2478,6 +2500,15 @@ foreach($cats as $cat) {
         if(file_put_contents($file_location,$book)) 
         {
             qa_opt('book_plugin_refresh_last',time());
+            if (QA_MYSQL_TABLE_PREFIX === 'qaaptitude_' && in_array((int)$volume, array(1, 2, 3), true)
+                && $booknamesuffix === 'book_volume' . (int)$volume . '.html') {
+                $allowedRaw = qa_book_get('book_viewer_allowed_books');
+                $allowedBooks = $allowedRaw ? array_filter(array_map('trim', explode("\n", $allowedRaw))) : array();
+                if (!in_array($booknamesuffix, $allowedBooks, true)) {
+                    $allowedBooks[] = $booknamesuffix;
+                    qa_book_set('book_viewer_allowed_books', implode("\n", $allowedBooks));
+                }
+            }
 
         }
         if(qa_get("create_pdf")) {
