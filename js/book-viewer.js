@@ -1475,10 +1475,6 @@ var BookViewer = (function () {
 					btns[i].classList.toggle('bv-sf-active', activeStatusFilters.indexOf(f) >= 0);
 				}
 			}
-
-			if (activeStatusFilters.length === 0) {
-				// nothing selected = show all
-			}
 		}
 
 		applyStatusFilter();
@@ -2194,6 +2190,135 @@ var BookViewer = (function () {
 		showRequestTab: showRequestTab,
 		loadSubmittedRequests: loadSubmittedRequests,
 		closeModal: closeModal,
-		submitRequest: submitRequest
+		toggleCalculator: toggleCalculator
 	};
 })();
+
+var calculatorEngineLoaded = false;
+
+	function loadSharedCalculatorAsset(tagName, attributes) {
+		return new Promise(function (resolve, reject) {
+			var id = attributes.id;
+			if (id && document.getElementById(id)) {
+				resolve();
+				return;
+			}
+			var element = document.createElement(tagName);
+			Object.keys(attributes).forEach(function (key) {
+				if (key !== 'id') element.setAttribute(key, attributes[key]);
+			});
+			if (id) element.id = id;
+			element.onload = resolve;
+			element.onerror = reject;
+			document.head.appendChild(element);
+		});
+	}
+
+	function loadSharedCalculatorScript(src) {
+		var existing = document.querySelector('script[src^="' + src.split('?')[0] + '"]');
+		if (existing) return Promise.resolve();
+		return loadSharedCalculatorAsset('script', { src: src, type: 'text/javascript' });
+	}
+
+	function fetchSharedCalculatorFragment() {
+		var candidates = ['/quiz/calculator.php', '/q2a/quiz/calculator.php', '/quiz/calc_test.html', '/q2a/quiz/calc_test.html'];
+
+		function tryCandidate(index) {
+			if (index >= candidates.length) return Promise.reject(new Error('Calculator fragment not found'));
+			var url = candidates[index];
+			return fetch(url).then(function (response) {
+				if (!response.ok) return tryCandidate(index + 1);
+				return response.text().then(function (text) {
+					var parsed = new DOMParser().parseFromString(text, 'text/html');
+					var calculator = parsed.getElementById('ec_calculator_instance');
+					if (!calculator) return tryCandidate(index + 1);
+					var baseUrl = url.substring(0, url.lastIndexOf('/'));
+					return { calculator: calculator, baseUrl: baseUrl };
+				});
+			}).catch(function () {
+				return tryCandidate(index + 1);
+			});
+		}
+
+		return tryCandidate(0);
+	}
+
+	function initCalculator() {
+		if (document.getElementById('bv-calculator-window')) return;
+
+		var host = document.createElement('div');
+		host.id = 'bv-calculator-window';
+		host.setAttribute('aria-label', 'Scientific calculator');
+		host.style.display = 'none';
+		var app = document.getElementById('book-viewer-app');
+		(app || document.body).appendChild(host);
+
+		fetchSharedCalculatorFragment().then(function (result) {
+			var calculator = document.importNode(result.calculator, true);
+			calculator.style.display = 'none';
+			host.appendChild(calculator);
+
+			var closeButton = calculator.querySelector('.calc_close');
+			if (closeButton) {
+				closeButton.addEventListener('click', function (event) {
+					event.preventDefault();
+					calculator.style.display = 'none';
+					host.style.display = 'none';
+				});
+			}
+
+			loadSharedCalculatorAsset('link', {
+				id: 'bv-quiz-calculator-css',
+				rel: 'stylesheet',
+				type: 'text/css',
+				href: result.baseUrl + '/resources/css/calclayout.css?v=1'
+			}).catch(function () {});
+			loadSharedCalculatorAsset('link', {
+				id: 'bv-quiz-calculator-ui-css',
+				rel: 'stylesheet',
+				type: 'text/css',
+				href: result.baseUrl + '/resources/dependencies/jquery-ui-1.11.4/jquery-ui.min.css'
+			}).catch(function () {});
+
+			var loaded = Promise.resolve();
+			if (!window.jQuery) {
+				loaded = loaded.then(function () {
+					return loadSharedCalculatorScript(result.baseUrl + '/resources/dependencies/jquery-1.11.2.min.js');
+				});
+			}
+			loaded = loaded.then(function () {
+				if (!window.jQuery || !window.jQuery.fn || !window.jQuery.fn.draggable) {
+					return loadSharedCalculatorScript(result.baseUrl + '/resources/dependencies/jquery-ui-1.11.4/jquery-ui.min.js');
+				}
+			});
+			loaded = loaded.then(function () {
+				return loadSharedCalculatorScript(result.baseUrl + '/resources/js/oscZenoedited.js?v=1');
+			}).then(function () {
+				return loadSharedCalculatorScript(result.baseUrl + '/resources/js/calc.js?v=1');
+			}).catch(function () {});
+		}).catch(function () {
+			host.textContent = 'Scientific calculator could not be loaded.';
+		});
+	}
+
+	function toggleCalculator() {
+		initCalculator();
+		var host = document.getElementById('bv-calculator-window');
+		if (!host) return;
+		if (host.style.display !== 'none') {
+			host.style.display = 'none';
+			return;
+		}
+		var button = document.getElementById('bv-calculator-toggle');
+		var rect = button ? button.getBoundingClientRect() : null;
+		if (rect) {
+			var left = Math.max(8, Math.min(window.innerWidth - 510, rect.right - 490));
+			var top = Math.max(8, rect.bottom + 8);
+			host.style.left = left + 'px';
+			host.style.top = top + 'px';
+			host.style.right = 'auto';
+		}
+		host.style.display = 'block';
+		var calculator = host.querySelector('#ec_calculator_instance');
+		if (calculator) calculator.style.display = 'block';
+	}

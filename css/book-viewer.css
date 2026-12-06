@@ -2640,3 +2640,38 @@ html[data-theme="dark"] .bv-inline-note-actions {
 	}
 }
 
+/* Calculator button */
+.bv-btn-calculator {
+	background: #0a7c86;
+}
+.bv-btn-calculator:hover {
+	background: #06666f;
+}
+
+/* Reuse the scientific calculator markup and CSS from /quiz */
+#bv-calculator-window {
+	position: fixed;
+	z-index: 10050;
+	width: 510px;
+	height: 320px;
+	pointer-events: auto;
+}
+
+#bv-calculator-window #ec_calculator_instance {
+	position: absolute;
+	left: 0;
+	top: 0;
+}
+
+@media (max-width: 520px) {
+	#bv-calculator-window {
+		width: calc(100vw - 16px);
+		height: 320px;
+		left: 8px !important;
+	}
+	#bv-calculator-window .calc_container {
+		width: calc(100vw - 16px);
+		max-width: none;
+	}
+}
+

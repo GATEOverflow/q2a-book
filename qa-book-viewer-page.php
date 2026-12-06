@@ -35,14 +35,8 @@ class qa_book_page
 	public function process_request($request)
 	{
 		$qa_content = qa_content_prepare();
-		if (QA_MYSQL_TABLE_PREFIX === 'qa_') {
-			$qa_content['description'] = 'The GATE Overflow PYQ book: all GATE CSE previous year questions with detailed solutions, organised subject-wise and topic-wise.';
-			$qa_content['title'] = 'GATE Overflow PYQ Book';
-		} else {
-			$siteTitle = qa_opt('site_title');
-			$qa_content['description'] = 'The ' . $siteTitle . ' PYQ book: previous year questions with detailed solutions, organised subject-wise and topic-wise.';
-			$qa_content['title'] = $siteTitle . ' PYQ Book';
-		}
+		$qa_content['description'] = 'The GATE Overflow PYQ book: all GATE CSE previous year questions with detailed solutions, organised subject-wise and topic-wise.';
+		$qa_content['title'] = 'GATE Overflow PYQ Book';
 
 		// Determine which book file to show
 		$parts = explode('/', $request);
@@ -95,7 +89,7 @@ class qa_book_page
 			$sel = ($slug === $selectedBook) ? ' selected' : '';
 			$bookOptions .= '<option value="' . qa_html($slug) . '"' . $sel . '>' . qa_html($title) . '</option>';
 		}
-		$version = 33;
+		$version = 37;
 
 		$rootUrl = qa_path_html('book');
 		$ajaxUrl = qa_path_html('book-ajax');
@@ -115,6 +109,7 @@ class qa_book_page
 		}
 		if (count($books)) {
 			$pdfButtonHtml .= ' <button class="bv-btn-hardcopy" onclick="BookViewer.requestHardcopy()">&#128218; Request Hardcopy</button>';
+			$pdfButtonHtml .= ' <button id="bv-calculator-toggle" class="bv-btn-calculator" type="button" onclick="BookViewer.toggleCalculator()" title="Open scientific calculator">&#128425; Calculator</button>';
 		}
 
 		$pdfUrlJson     = json_encode($pdfUrl);
