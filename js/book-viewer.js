@@ -2243,6 +2243,15 @@ var calculatorEngineLoaded = false;
 		return tryCandidate(0);
 	}
 
+	var calculatorThemeObserver = null;
+
+	function syncCalculatorTheme() {
+		var host = document.getElementById('bv-calculator-window');
+		if (!host) return;
+		var theme = document.documentElement.getAttribute('data-theme') || 'light';
+		host.setAttribute('data-theme', theme);
+	}
+
 	function initCalculator() {
 		if (document.getElementById('bv-calculator-window')) return;
 
@@ -2252,6 +2261,17 @@ var calculatorEngineLoaded = false;
 		host.style.display = 'none';
 		var app = document.getElementById('book-viewer-app');
 		(app || document.body).appendChild(host);
+		syncCalculatorTheme();
+
+		if (!calculatorThemeObserver && window.MutationObserver) {
+			calculatorThemeObserver = new MutationObserver(function () {
+				syncCalculatorTheme();
+			});
+			calculatorThemeObserver.observe(document.documentElement, {
+				attributes: true,
+				attributeFilter: ['data-theme']
+			});
+		}
 
 		fetchSharedCalculatorFragment().then(function (result) {
 			var calculator = document.importNode(result.calculator, true);
@@ -2305,6 +2325,7 @@ var calculatorEngineLoaded = false;
 		initCalculator();
 		var host = document.getElementById('bv-calculator-window');
 		if (!host) return;
+		syncCalculatorTheme();
 		if (host.style.display !== 'none') {
 			host.style.display = 'none';
 			return;
@@ -2322,3 +2343,8 @@ var calculatorEngineLoaded = false;
 		var calculator = host.querySelector('#ec_calculator_instance');
 		if (calculator) calculator.style.display = 'block';
 	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		calculatorThemeObserver = new MutationObserver(syncCalculatorTheme);
+		calculatorThemeObserver.observe(document.documentElement, { attributes: true });
+	});
