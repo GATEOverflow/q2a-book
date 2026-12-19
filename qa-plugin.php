@@ -190,7 +190,8 @@ function qa_book_getallcats(&$cats, $all=false, $em=false)	{
 
 // options stored per network site rather than in the shared qa_ table
 function qa_book_site_scoped_key($key) {
-    return in_array($key, array('book_viewer_allowed_books'), true);
+    return in_array($key, array('book_viewer_allowed_books'), true)
+        || preg_match('/^book_plugin_(?:enable_)?custom_filter\d+(?:_desc|_title)?$/', $key);
 }
 
 function qa_book_get($key,$prefix = null,$book="book_") {
