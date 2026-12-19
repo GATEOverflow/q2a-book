@@ -2501,8 +2501,8 @@ foreach($cats as $cat) {
         if(file_put_contents($file_location,$book)) 
         {
             qa_opt('book_plugin_refresh_last',time());
-            if (QA_MYSQL_TABLE_PREFIX === 'qaaptitude_' && in_array((int)$volume, array(1, 2, 3), true)
-                && $booknamesuffix === 'book_volume' . (int)$volume . '.html') {
+            if (QA_MYSQL_TABLE_PREFIX === 'qaaptitude_'
+                && (preg_match('/^book_volume[123]\.html$/', $booknamesuffix) || preg_match('/^book(?:_filter\d+)+(?:_volume[123])?\.html$/', $booknamesuffix))) {
                 $allowedRaw = qa_book_get('book_viewer_allowed_books');
                 $allowedBooks = $allowedRaw ? array_filter(array_map('trim', explode("\n", $allowedRaw))) : array();
                 if (!in_array($booknamesuffix, $allowedBooks, true)) {
