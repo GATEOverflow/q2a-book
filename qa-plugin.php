@@ -137,6 +137,24 @@ function code_gen($content, $type = 0, $branch = null)
 
     }
 }
+// Adds $class to the options list only: the <ol> starting at $offset, if it is an alpha-styled
+// list. Other lists in the question (e.g. P/Q/R/S statements) keep their normal layout.
+function qa_book_inline_options_class($html, $offset, $class)
+{
+    $end = strpos($html, '>', $offset);
+    if ($end === false) {
+        return $html;
+    }
+    $tag = substr($html, $offset, $end - $offset + 1);
+    if (!preg_match('/list-style-type:\s*(upper|lower)-alpha/i', $tag)) {
+        return $html;
+    }
+    $newTag = preg_match('/\sclass="/i', $tag)
+        ? preg_replace('/\sclass="/i', ' class="' . $class . ' ', $tag, 1)
+        : preg_replace('/^<ol\b/i', '<ol class="' . $class . '"', $tag, 1);
+    return substr($html, 0, $offset) . $newTag . substr($html, $end + 1);
+}
+
 function strip_latex($string)
 {
     //	if(strpos($string, '\\'))
@@ -2175,7 +2193,11 @@ foreach($cats as $cat) {
             //	$match = '/(.*)(<ol)(.*)/i';
             $arrays = array();
             $inline_options = false;
-            $m =	preg_match($match, $text, $arrays);
+            $m =	preg_match($match, $text, $arrays, PREG_OFFSET_CAPTURE);
+            $optionsListOffset = $m == 1 ? $arrays[2][1] : -1;
+            if ($m == 1) {
+                $arrays = array_column($arrays, 0);
+            }
             if($m == 1)
             {
                 //	var_dump($arrays);
@@ -2211,10 +2233,7 @@ foreach($cats as $cat) {
                       )
                     {
                         //echo "Small";
-                        $qcontent = str_replace('style="list-style-type:upper-alpha', ' class="shrink-inline-options" style="list-style-type:upper-alpha', $qcontent);
-                        $qcontent = str_replace('style="list-style-type: upper-alpha', ' class="shrink-inline-options" style="list-style-type:upper-alpha', $qcontent);
-                        $qcontent = str_replace('style="list-style-type:lower-alpha', ' class="shrink-inline-options" style="list-style-type:lower-alpha', $qcontent);
-                        $qcontent = str_replace('style="list-style-type: lower-alpha', ' class="shrink-inline-options" style="list-style-type:lower-alpha', $qcontent);
+                        $qcontent = qa_book_inline_options_class($qcontent, $optionsListOffset, 'shrink-inline-options');
 
                         //	$qcontent = str_replace('style="list-style-type: lower-alpha', ' class="shrink-inline-options" style="list-style-type:lower-alpha', $qcontent);
                         //echo $q['content'];
@@ -2232,10 +2251,7 @@ foreach($cats as $cat) {
                             && !$image_in_options
                            )
                     {
-                        $qcontent = str_replace('style="list-style-type:upper-alpha', ' class="shrink-inline-options2" style="list-style-type:upper-alpha', $qcontent);
-                        $qcontent = str_replace('style="list-style-type: upper-alpha', ' class="shrink-inline-options2" style="list-style-type:upper-alpha', $qcontent);
-                        $qcontent = str_replace('style="list-style-type:lower-alpha', ' class="shrink-inline-options2" style="list-style-type:lower-alpha', $qcontent);
-                        $qcontent = str_replace('style="list-style-type: lower-alpha', ' class="shrink-inline-options2" style="list-style-type:lower-alpha', $qcontent);
+                        $qcontent = qa_book_inline_options_class($qcontent, $optionsListOffset, 'shrink-inline-options2');
 
                     }
                     else{
